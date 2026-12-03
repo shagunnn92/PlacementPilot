@@ -22,6 +22,21 @@ Stage 0: repository setup. The application, matching pipeline, analytics, and ev
 
 The database is for local development. Do not use the example credentials for a public deployment.
 
+## Run the backend (Stage 1)
+
+From the repository root, install the backend dependencies, apply the schema migration, then start the API:
+
+```sh
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+alembic upgrade head
+uvicorn app.main:app --reload
+```
+
+In a second terminal, run `curl http://127.0.0.1:8000/health`; a ready API returns `{"status":"ok","database":"ok"}`. Run the backend tests from `backend/` with `pytest`.
+
 ## Planned stages
 
 0. Repository setup and local PostgreSQL + pgvector
