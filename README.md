@@ -22,6 +22,10 @@ Stage 0: repository setup. The application, matching pipeline, analytics, and ev
 
 The database is for local development. Do not use the example credentials for a public deployment.
 
+Authentication uses Argon2 password hashes and 30-minute JWT access tokens. Before testing login locally, set `JWT_SECRET_KEY` in the root `.env` to a random value generated with `openssl rand -hex 32`. Health and authenticated-user lookups are limited to 120 requests per minute per IP; registration and login are limited to 5 per minute per IP. The default in-memory limiter is for local/single-process use; a multi-instance deployment needs shared storage such as Redis.
+
+The auth API accepts JSON credentials at `POST /auth/register` and `POST /auth/login`. Login returns a bearer access token. Send it as `Authorization: Bearer <token>` to the protected `GET /auth/me` endpoint. Passwords must be 8–128 characters; the API returns the same login error for an unknown email and an incorrect password.
+
 ## Run the backend (Stage 1)
 
 From the repository root, install the backend dependencies, apply the schema migration, then start the API:

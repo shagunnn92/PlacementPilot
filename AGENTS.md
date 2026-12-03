@@ -23,6 +23,7 @@ Build PlacementPilot as an honest job-description-to-resume matcher with skill-d
 - Backend: Python, FastAPI, Pydantic.
 - Database: PostgreSQL with pgvector.
 - Keep the LLM provider behind a small swappable interface, configured through environment variables.
+- Apply an explicit SlowAPI rate limit to every API route. Use stricter limits for credential endpoints. The in-memory limiter is only for local/single-process development; deployments with multiple app instances need shared storage.
 - Compute match scores deterministically in application code, not with an LLM.
 - Verify every evidence quote against retrieved text in application code. Reject invalid quotes and ultimately downgrade unsupported claims to “no evidence”.
 

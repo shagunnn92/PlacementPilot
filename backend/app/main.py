@@ -1,17 +1,25 @@
 """FastAPI application and database readiness endpoint."""
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.database import get_session
+from app.rate_limit import limiter
+from app.routes.auth import router as auth_router
 
 app = FastAPI(title="PlacementPilot API", version="0.1.0")
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.include_router(auth_router)
 
 
 @app.get("/health")
-def health(session: Session = Depends(get_session)) -> dict[str, str]:
+@limiter.limit("120/minute")
+def health(request: Request, session: Session = Depends(get_session)) -> dict[str, str]:
     """Return ready only when the API can also reach PostgreSQL."""
     try:
         session.execute(text("SELECT 1"))
