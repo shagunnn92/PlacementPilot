@@ -4,7 +4,7 @@ PlacementPilot is a job-description-to-resume matcher designed to show its evide
 
 ## Project status
 
-Stage 0: repository setup. The application, matching pipeline, analytics, and evaluation have not been built yet.
+Stages 0–3: repository, API, authentication, and protected evidence ingestion are complete. Requirement extraction, matching, analytics, and evaluation are still planned.
 
 ## Planned architecture
 
@@ -26,7 +26,21 @@ Authentication uses Argon2 password hashes and 30-minute JWT access tokens. Befo
 
 The auth API accepts JSON credentials at `POST /auth/register` and `POST /auth/login`. Login returns a bearer access token. Send it as `Authorization: Bearer <token>` to the protected `GET /auth/me` endpoint. Passwords must be 8–128 characters; the API returns the same login error for an unknown email and an incorrect password.
 
-## Run the backend (Stage 1)
+## Upload evidence (Stage 3)
+
+The protected `POST /evidence` endpoint accepts `.txt` and `.md` multipart uploads up to 1 MB. It preserves the full text, splits it into 120-word chunks with a 20-word overlap, embeds the chunks with `sentence-transformers/all-MiniLM-L6-v2`, and stores the normalized 384-number vectors in pgvector. This keeps adjacent chunks connected and lets later retrieval compare meaning. The model is public and downloads on the first upload; the first request can take longer. The Python 3.9 environment pins Sentence Transformers 3.4.1 because newer releases require Python 3.10 or later.
+
+Use the bearer token from login:
+
+```sh
+curl -i -X POST http://127.0.0.1:8000/evidence \
+  -H "Authorization: Bearer <access-token>" \
+  -F "file=@/path/to/resume.txt"
+```
+
+The response includes the new document ID and chunk count. Each document and chunk is stored with its owning user. The embeddings are produced locally; no resume text is sent to an embedding API.
+
+## Run the backend (Stages 1–3)
 
 From the repository root, install the backend dependencies, apply the schema migration, then start the API:
 
