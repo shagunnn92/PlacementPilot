@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.database import get_session
 from app.rate_limit import limiter
 from app.routes.auth import router as auth_router
+from app.routes.analysis import router as analysis_router
 from app.routes.evidence import router as evidence_router
 from app.routes.requirements import router as requirements_router
 
@@ -17,6 +18,7 @@ app = FastAPI(title="PlacementPilot API", version="0.1.0")
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.include_router(auth_router)
+app.include_router(analysis_router)
 app.include_router(evidence_router)
 app.include_router(requirements_router)
 

@@ -4,7 +4,7 @@ PlacementPilot is a job-description-to-resume matcher designed to show its evide
 
 ## Project status
 
-Stages 0–4: repository, API, authentication, protected evidence ingestion, and validated job requirement extraction are complete. Evidence matching, analytics, and evaluation are still planned.
+Stages 0–5: repository, API, authentication, protected evidence ingestion, validated job requirement extraction, and evidence-grounded matching are complete. Analytics and evaluation are still planned.
 
 ## Planned architecture
 
@@ -71,6 +71,21 @@ curl -i -X POST http://127.0.0.1:8000/requirements/extract \
 
 The success response has a `requirements` array. Each item includes `text`, `category`, and `priority`.
 
+## Match a job against uploaded evidence (Stage 5)
+
+`POST /analysis/match` requires a bearer token and accepts a job description between 50 and 20,000 characters. It extracts requirements, embeds each requirement locally, and searches only chunks owned by the signed-in user. The top three chunks per requirement may be sent to the configured LLM provider for judging. The backend verifies each returned quote as an exact substring of the cited retrieved chunk; an unsupported or unverifiable claim becomes `no_evidence`. The score is calculated in application code: supported must-have requirements count twice as much as supported preferred requirements. The analysis is returned but not persisted in this stage.
+
+Example, using a fresh access token from `POST /auth/login`:
+
+```sh
+curl -i -X POST http://127.0.0.1:8000/analysis/match \
+  -H "Authorization: Bearer <access-token>" \
+  -H "Content-Type: application/json" \
+  -d '{"job_description":"We are hiring a Python engineer. Python experience is required. Docker experience is preferred."}'
+```
+
+The response includes a 0–100 score, supported and total requirement counts, and each requirement’s status. `supported` results include a source filename and a verified quote; otherwise the status is `no_evidence`. The endpoint is limited to three calls per minute per IP. Because matching sends retrieved resume/project excerpts to the configured LLM provider, use it only when the account owner accepts that transfer.
+
 ## Planned stages
 
 0. Repository setup and local PostgreSQL + pgvector
@@ -78,7 +93,7 @@ The success response has a `requirements` array. Each item includes `text`, `cat
 2. Authentication and API protections
 3. Resume and README evidence ingestion
 4. Job requirement extraction
-5. Evidence retrieval, judging, and deterministic scoring
+5. Evidence retrieval, judging, quote verification, and deterministic scoring
 6. Frontend analysis flow
 7. Skill-demand analytics
 8. Evaluation
