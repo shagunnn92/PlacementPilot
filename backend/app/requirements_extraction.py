@@ -1,14 +1,17 @@
 """Validated job requirement extraction with bounded retries."""
 
 import json
+import logging
 import os
-from typing import Literal, Protocol
+import time
+from typing import Callable, Literal, Protocol
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 MAX_ATTEMPTS = 3
 MAX_JOB_DESCRIPTION_CHARS = 20_000
+logger = logging.getLogger(__name__)
 
 
 class Requirement(BaseModel):
@@ -100,7 +103,7 @@ def provide_requirement_client() -> RequirementLLMClient:
     if not api_key or not model:
         raise ProviderConfigurationError("Configure LLM_API_KEY and LLM_MODEL")
     try:
-        timeout = float(os.getenv("LLM_TIMEOUT_SECONDS", "30"))
+        timeout = float(os.getenv("LLM_TIMEOUT_SECONDS", "60"))
     except ValueError as exc:
         raise ProviderConfigurationError("LLM_TIMEOUT_SECONDS must be a number") from exc
     return HTTPRequirementClient(provider, model, api_key, timeout)
@@ -120,15 +123,27 @@ def _prompt(job_description: str, previous_error: str = "") -> str:
     )
 
 
-def extract_requirements(job_description: str, client: RequirementLLMClient) -> ExtractedRequirements:
+def extract_requirements(
+    job_description: str,
+    client: RequirementLLMClient,
+    retry_sleep: Callable[[float], None] = time.sleep,
+) -> ExtractedRequirements:
     """Call the provider at most three times and validate every JSON response."""
     previous_error = ""
-    for _ in range(MAX_ATTEMPTS):
+    for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
             raw = client.complete(_prompt(job_description, previous_error))
             result = ExtractedRequirements.model_validate(json.loads(raw))
             return result
-        except (Exception,) as exc:
+        except Exception as exc:
             # Validation/provider failures share the same bounded retry path.
-            previous_error = type(exc).__name__
+            if isinstance(exc, httpx.HTTPStatusError):
+                previous_error = "HTTP {0}".format(exc.response.status_code)
+            else:
+                previous_error = type(exc).__name__
+            # Avoid logging prompts, generated content, headers, or API keys.
+            logger.warning("Requirement extraction attempt %d failed: %s", attempt, previous_error)
+            if attempt < MAX_ATTEMPTS:
+                # Brief exponential backoff gives transient provider overload time to clear.
+                retry_sleep(float(min(2 ** (attempt - 1), 4)))
     raise RequirementExtractionError("Could not extract valid requirements after 3 attempts")

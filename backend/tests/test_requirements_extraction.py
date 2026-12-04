@@ -44,29 +44,31 @@ def test_extracts_and_validates_requirements():
 
 def test_retries_invalid_json_then_succeeds():
     client = FakeClient(["not json", GOOD])
-    result = extract_requirements(JOB, client)
+    delays = []
+    result = extract_requirements(JOB, client, retry_sleep=delays.append)
     assert len(result.requirements) == 2
     assert len(client.prompts) == 2
     assert "JSONDecodeError" in client.prompts[1]
+    assert delays == [1.0]
 
 
 def test_retries_schema_invalid_response_then_succeeds():
     bad = '{"requirements":[{"text":"Python","category":"unsupported","priority":"must-have"}]}'
     client = FakeClient([bad, GOOD])
-    assert extract_requirements(JOB, client).requirements[0].category == "skill"
+    assert extract_requirements(JOB, client, retry_sleep=lambda _delay: None).requirements[0].category == "skill"
     assert len(client.prompts) == 2
 
 
 def test_stops_after_three_failed_attempts():
     client = FakeClient(["bad", "also bad", "still bad"])
     with pytest.raises(RequirementExtractionError):
-        extract_requirements(JOB, client)
+        extract_requirements(JOB, client, retry_sleep=lambda _delay: None)
     assert len(client.prompts) == MAX_ATTEMPTS
 
 
 def test_provider_error_is_retried_with_a_bound():
     client = FakeClient([RuntimeError("network"), GOOD])
-    assert extract_requirements(JOB, client).requirements
+    assert extract_requirements(JOB, client, retry_sleep=lambda _delay: None).requirements
     assert len(client.prompts) == 2
 
 
@@ -75,7 +77,7 @@ def test_requirement_text_is_trimmed_and_empty_text_rejected():
     assert extract_requirements(JOB, client).requirements[0].text == "Python"
     invalid = FakeClient(['{"requirements":[{"text":"  ","category":"skill","priority":"must-have"}]}'] * 3)
     with pytest.raises(RequirementExtractionError):
-        extract_requirements(JOB, invalid)
+        extract_requirements(JOB, invalid, retry_sleep=lambda _delay: None)
 
 
 def test_endpoint_returns_checked_result_and_rejects_bad_input():
