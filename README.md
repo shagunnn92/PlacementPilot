@@ -4,7 +4,7 @@ PlacementPilot is a job-description-to-resume matcher designed to show its evide
 
 ## Project status
 
-Stages 0–3: repository, API, authentication, and protected evidence ingestion are complete. Requirement extraction, matching, analytics, and evaluation are still planned.
+Stages 0–4: repository, API, authentication, protected evidence ingestion, and validated job requirement extraction are complete. Evidence matching, analytics, and evaluation are still planned.
 
 ## Planned architecture
 
@@ -40,7 +40,7 @@ curl -i -X POST http://127.0.0.1:8000/evidence \
 
 The response includes the new document ID and chunk count. Each document and chunk is stored with its owning user. The embeddings are produced locally; no resume text is sent to an embedding API.
 
-## Run the backend (Stages 1–3)
+## Run the backend (Stages 1–4)
 
 From the repository root, install the backend dependencies, apply the schema migration, then start the API:
 
@@ -54,6 +54,22 @@ uvicorn app.main:app --reload
 ```
 
 In a second terminal, run `curl http://127.0.0.1:8000/health`; a ready API returns `{"status":"ok","database":"ok"}`. Run the backend tests from `backend/` with `pytest`.
+
+## Extract job requirements (Stage 4)
+
+`POST /requirements/extract` accepts a public job description between 50 and 20,000 characters and returns validated requirements with a category (`skill`, `eligibility`, or `responsibility`) and priority (`must-have` or `preferred`). The endpoint is limited to 10 requests per minute per IP. Model output is parsed and validated in the backend, with at most three attempts; the API returns a generic error if the model cannot provide valid JSON.
+
+Configure `LLM_PROVIDER` (`gemini`, `openai`, or `groq`), `LLM_MODEL`, and `LLM_API_KEY` in your ignored root `.env`. Provider calls use HTTPX directly, so no provider SDK is needed. An unset provider returns HTTP 503. Fake-client tests run without an API key. Treat job descriptions as public input; do not send private resume text to this endpoint.
+
+Example, after configuring the provider and starting the API:
+
+```sh
+curl -i -X POST http://127.0.0.1:8000/requirements/extract \
+  -H "Content-Type: application/json" \
+  -d '{"text":"We are hiring a Python engineer. Python experience is required. Docker experience is preferred."}'
+```
+
+The success response has a `requirements` array. Each item includes `text`, `category`, and `priority`.
 
 ## Planned stages
 
