@@ -6,6 +6,7 @@
 # Python
 __pycache__/
 *.py[cod]
+*.tsbuildinfo
 .pytest_cache/
 .coverage
 .ruff_cache/

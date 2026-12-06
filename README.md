@@ -4,7 +4,7 @@ PlacementPilot is a job-description-to-resume matcher designed to show its evide
 
 ## Project status
 
-Stages 0–5: repository, API, authentication, protected evidence ingestion, validated job requirement extraction, and evidence-grounded matching are complete. Analytics and evaluation are still planned.
+Stages 0–6: repository, API, authentication, protected evidence ingestion, validated job requirement extraction, evidence-grounded matching, and a local frontend flow are complete. Analytics and evaluation are still planned.
 
 ## Planned architecture
 
@@ -85,6 +85,32 @@ curl -i -X POST http://127.0.0.1:8000/analysis/match \
 ```
 
 The response includes a 0–100 score, supported and total requirement counts, and each requirement’s status. `supported` results include a source filename and a verified quote; otherwise the status is `no_evidence`. The endpoint is limited to three calls per minute per IP. Because matching sends retrieved resume/project excerpts to the configured LLM provider, use it only when the account owner accepts that transfer.
+
+## Frontend (Stage 6)
+
+The Next.js App Router frontend provides account login, `.txt`/`.md` evidence upload, and job analysis. It keeps the bearer token in page memory only; refreshing or closing the page signs the user out, so the token is not persisted in browser storage. The backend allows only the configured `FRONTEND_ORIGIN` (default `http://localhost:3000`) through CORS for local development.
+
+Use two terminals. In **Terminal 1**, start Docker, apply migrations, and run the API:
+
+```sh
+cd "/Users/DELL/Documents/ChatGPT/PROJECT"
+docker compose up -d db
+cd backend
+source .venv/bin/activate
+alembic upgrade head
+uvicorn app.main:app --reload
+```
+
+In **Terminal 2**, install and start the frontend (Node.js 20.9 or newer is required by current Next.js):
+
+```sh
+cd "/Users/DELL/Documents/ChatGPT/PROJECT/frontend"
+cp .env.example .env.local
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000`. Sign in with your PlacementPilot account, upload a `.txt` or `.md` resume/project file up to 1 MB, then paste a job description and analyze. The report displays the deterministic score, requirement status, exact verified quote, and source filename. Run frontend client tests with `npm test` from `frontend/`.
 
 ## Planned stages
 
