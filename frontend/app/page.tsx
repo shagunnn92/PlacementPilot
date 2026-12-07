@@ -1,7 +1,17 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { analyze, ApiRequestError, login, MatchResponse, uploadEvidence } from "@/lib/api";
+import {
+  analyze,
+  ApiRequestError,
+  getAnalysisHistory,
+  getSkillDemand,
+  login,
+  MatchResponse,
+  SavedAnalysis,
+  SkillDemandResponse,
+  uploadEvidence,
+} from "@/lib/api";
 
 const SAMPLE_JOB =
   "We are hiring a Python engineer. Python experience is required. Docker experience is preferred.";
@@ -24,6 +34,8 @@ export default function HomePage() {
   const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
   const [uploadMessage, setUploadMessage] = useState("");
   const [result, setResult] = useState<MatchResponse | null>(null);
+  const [history, setHistory] = useState<SavedAnalysis[]>([]);
+  const [skillDemand, setSkillDemand] = useState<SkillDemandResponse | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -36,6 +48,7 @@ export default function HomePage() {
       setToken(response.access_token);
       setPassword("");
       setResult(null);
+      await refreshDashboard(response.access_token);
     } catch (reason) {
       setError(errorMessage(reason, "login"));
     } finally {
@@ -50,7 +63,9 @@ export default function HomePage() {
     setError("");
     setResult(null);
     try {
-      setResult(await analyze(token, jobDescription));
+      const report = await analyze(token, jobDescription);
+      setResult(report);
+      await refreshDashboard(token);
     } catch (reason) {
       if (reason instanceof ApiRequestError && reason.status === 401) setToken("");
       setError(errorMessage(reason, "analysis"));
@@ -91,6 +106,22 @@ export default function HomePage() {
     setResult(null);
     setJobDescription("");
     setError("");
+    setHistory([]);
+    setSkillDemand(null);
+  }
+
+  async function refreshDashboard(accessToken: string) {
+    try {
+      const [saved, demand] = await Promise.all([
+        getAnalysisHistory(accessToken),
+        getSkillDemand(accessToken),
+      ]);
+      setHistory(saved);
+      setSkillDemand(demand);
+    } catch {
+      // Keep login or a completed analysis usable if optional dashboard data fails.
+      setError("Could not refresh saved reports and skill trends. Try again shortly.");
+    }
   }
 
   return (
@@ -200,7 +231,16 @@ export default function HomePage() {
             </form>
           </div>
           </div>
-          {result ? <MatchResults result={result} /> : null}
+          <div className="report-column">
+            {result ? (
+              <MatchResults result={result} />
+            ) : null}
+            <SavedReports analyses={history} onSelect={(analysis) => {
+              setResult(analysis);
+              setJobDescription(analysis.job_description);
+            }} />
+            <SkillDemandPanel demand={skillDemand} />
+          </div>
         </section>
       )}
 
@@ -209,6 +249,59 @@ export default function HomePage() {
         <span>Claims without a verified quote are shown as no evidence.</span>
       </footer>
     </main>
+  );
+}
+
+function SavedReports({
+  analyses,
+  onSelect,
+}: {
+  analyses: SavedAnalysis[];
+  onSelect: (analysis: SavedAnalysis) => void;
+}) {
+  return (
+    <section className="dashboard-card card" aria-labelledby="saved-reports-title">
+      <div className="card-kicker">YOUR WORKSPACE</div>
+      <h2 id="saved-reports-title">Saved match reports</h2>
+      {analyses.length === 0 ? (
+        <p className="muted">Your reports will appear here after you analyze a job description.</p>
+      ) : (
+        <ul className="saved-list">
+          {analyses.map((analysis) => (
+            <li key={analysis.analysis_id}>
+              <button className="saved-report-button" type="button" onClick={() => onSelect(analysis)}>
+                <span className="saved-report-title">{analysis.job_description.slice(0, 110)}{analysis.job_description.length > 110 ? "…" : ""}</span>
+                <span className="saved-report-meta">{new Date(analysis.created_at).toLocaleString()} · {analysis.score}/100</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function SkillDemandPanel({ demand }: { demand: SkillDemandResponse | null }) {
+  return (
+    <section className="dashboard-card card" aria-labelledby="skill-demand-title">
+      <div className="card-kicker">YOUR JOB SEARCH</div>
+      <h2 id="skill-demand-title">Skill demand</h2>
+      {!demand || demand.analyzed_job_count === 0 ? (
+        <p className="muted">Analyze jobs to see which extracted skills appear most often.</p>
+      ) : (
+        <>
+          <p className="muted">Based on {demand.analyzed_job_count} saved job {demand.analyzed_job_count === 1 ? "analysis" : "analyses"}.</p>
+          <ul className="skill-demand-list">
+            {demand.skills.map((item) => (
+              <li key={item.skill}>
+                <span>{item.skill}</span>
+                <span>{item.job_count} {item.job_count === 1 ? "job" : "jobs"} · {item.must_have_job_count} must-have</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
   );
 }
 

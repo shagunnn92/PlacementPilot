@@ -51,7 +51,13 @@ class JobAnalysis(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     job_description: Mapped[str] = mapped_column(Text)
+    score: Mapped[int] = mapped_column(Integer)
+    supported_count: Mapped[int] = mapped_column(Integer)
+    total_count: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    requirements: Mapped[list["Requirement"]] = relationship(
+        back_populates="analysis", cascade="all, delete-orphan", order_by="Requirement.id"
+    )
 
 
 class Requirement(Base):
@@ -62,4 +68,9 @@ class Requirement(Base):
     text: Mapped[str] = mapped_column(Text)
     category: Mapped[str] = mapped_column(String(32))
     priority: Mapped[str] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(32))
+    quote: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    source_filename: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    similarity: Mapped[Optional[float]] = mapped_column(nullable=True)
+    analysis: Mapped[JobAnalysis] = relationship(back_populates="requirements")
 

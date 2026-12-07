@@ -1,9 +1,11 @@
 """Authenticated endpoint for evidence-grounded job matching."""
 
+from datetime import datetime
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
+from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
@@ -11,7 +13,7 @@ from app.database import get_session
 from app.embeddings import EmbeddingClient, EmbeddingError, provide_embedding_client
 from app.evidence_judging import EvidenceJudgmentError, judge_retrieved_evidence
 from app.evidence_matching import calculate_match_score, retrieve_evidence
-from app.models import User
+from app.models import JobAnalysis, Requirement as RequirementRecord, User
 from app.rate_limit import limiter
 from app.requirements_extraction import (
     MAX_JOB_DESCRIPTION_CHARS,
@@ -31,7 +33,9 @@ class MatchRequest(BaseModel):
 
 
 class RequirementMatchResponse(BaseModel):
-    requirement: str
+    model_config = ConfigDict(from_attributes=True)
+
+    requirement: str = Field(validation_alias=AliasChoices("text", "requirement"))
     category: Literal["skill", "eligibility", "responsibility"]
     priority: Literal["must-have", "preferred"]
     status: Literal["supported", "no_evidence"]
@@ -41,10 +45,19 @@ class RequirementMatchResponse(BaseModel):
 
 
 class MatchResponse(BaseModel):
+    analysis_id: int
     score: int
     supported_count: int
     total_count: int
     requirements: list[RequirementMatchResponse]
+
+
+class SavedAnalysisResponse(MatchResponse):
+    model_config = ConfigDict(from_attributes=True)
+
+    analysis_id: int = Field(validation_alias=AliasChoices("id", "analysis_id"))
+    created_at: datetime
+    job_description: str
 
 
 @router.post("/match", response_model=MatchResponse)
@@ -85,8 +98,32 @@ def match_job_description(
 
     statuses = [assessment.finding.status for assessment in assessments]
     priorities = [assessment.priority for assessment in assessments]
+    score = calculate_match_score(priorities, statuses)
+    analysis = JobAnalysis(
+        user_id=user.id,
+        job_description=body.job_description,
+        score=score,
+        supported_count=sum(status == "supported" for status in statuses),
+        total_count=len(statuses),
+        requirements=[
+            RequirementRecord(
+                text=assessment.requirement,
+                category=assessment.category,
+                priority=assessment.priority,
+                status=assessment.finding.status,
+                quote=assessment.finding.quote,
+                source_filename=assessment.finding.filename,
+                similarity=assessment.similarity,
+            )
+            for assessment in assessments
+        ],
+    )
+    session.add(analysis)
+    session.commit()
+    session.refresh(analysis)
     return MatchResponse(
-        score=calculate_match_score(priorities, statuses),
+        analysis_id=analysis.id,
+        score=score,
         supported_count=sum(status == "supported" for status in statuses),
         total_count=len(statuses),
         requirements=[
@@ -102,3 +139,22 @@ def match_job_description(
             for assessment in assessments
         ],
     )
+
+
+@router.get("/history", response_model=list[SavedAnalysisResponse])
+@limiter.limit("60/minute")
+def list_saved_analyses(
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> list[SavedAnalysisResponse]:
+    """Return only saved reports owned by the signed-in user."""
+    analyses = (
+        session.query(JobAnalysis)
+        .filter(JobAnalysis.user_id == user.id)
+        .order_by(desc(JobAnalysis.created_at), desc(JobAnalysis.id))
+        .limit(limit)
+        .all()
+    )
+    return [SavedAnalysisResponse.model_validate(analysis, from_attributes=True) for analysis in analyses]

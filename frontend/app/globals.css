@@ -70,7 +70,16 @@ h2 { margin: 9px 0 8px; font: 700 24px/1.2 Manrope, sans-serif; letter-spacing: 
 .error-message { margin: 0; padding: 11px 12px; border: 1px solid #efd0c9; border-radius: 8px; background: #fff7f5; color: var(--red); font-size: 13px; line-height: 1.5; }
 
 .workspace { display: grid; grid-template-columns: minmax(0, .94fr) minmax(340px, 1.06fr); align-items: start; gap: 26px; }
+.report-column { display: flex; min-width: 0; flex-direction: column; gap: 18px; }
 .flow-column { display: flex; flex-direction: column; gap: 18px; }
+.dashboard-card { padding: 23px; }
+.saved-list, .skill-demand-list { display: flex; flex-direction: column; gap: 8px; margin: 15px 0 0; padding: 0; list-style: none; }
+.saved-report-button { display: flex; width: 100%; flex-direction: column; gap: 5px; padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: var(--ink); text-align: left; cursor: pointer; }
+.saved-report-button:hover { border-color: #9bb9a4; background: #f8faf6; }
+.saved-report-title { font-size: 12px; font-weight: 700; line-height: 1.5; }
+.saved-report-meta { color: var(--muted); font: 10px "DM Mono", monospace; }
+.skill-demand-list li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+.skill-demand-list li span:last-child { flex: 0 0 auto; color: var(--muted); font: 10px "DM Mono", monospace; }
 .analysis-card { padding: 29px; }
 .upload-card { padding: 24px 29px; }
 .upload-card h2 { margin-top: 8px; font-size: 19px; }

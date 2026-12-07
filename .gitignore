@@ -31,3 +31,6 @@ coverage/
 *.log
 data/
 uploads/
+
+# Local resume files used during development
+*resume*.txt

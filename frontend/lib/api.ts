@@ -14,10 +14,27 @@ export type RequirementMatch = {
 };
 
 export type MatchResponse = {
+  analysis_id: number;
   score: number;
   supported_count: number;
   total_count: number;
   requirements: RequirementMatch[];
+};
+
+export type SavedAnalysis = MatchResponse & {
+  created_at: string;
+  job_description: string;
+};
+
+export type SkillDemand = {
+  skill: string;
+  job_count: number;
+  must_have_job_count: number;
+};
+
+export type SkillDemandResponse = {
+  analyzed_job_count: number;
+  skills: SkillDemand[];
 };
 
 export type EvidenceUploadResponse = {
@@ -72,6 +89,18 @@ export function analyze(token: string, jobDescription: string): Promise<MatchRes
       Authorization: `Bearer ${token}`,
     },
     body: JSON.stringify({ job_description: jobDescription }),
+  });
+}
+
+export function getAnalysisHistory(token: string): Promise<SavedAnalysis[]> {
+  return requestJson<SavedAnalysis[]>("/analysis/history", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export function getSkillDemand(token: string): Promise<SkillDemandResponse> {
+  return requestJson<SkillDemandResponse>("/analytics/skills", {
+    headers: { Authorization: `Bearer ${token}` },
   });
 }
 

@@ -1,10 +1,10 @@
 # PlacementPilot
 
-PlacementPilot is a job-description-to-resume matcher designed to show its evidence. It is intended to compare requirements from a job description with skills and project details supported by a user's resume and project READMEs, then report evidence, gaps, and skill-demand trends.
+PlacementPilot is an evidence-first job-description-to-resume matcher. It compares job requirements with text from a user's uploaded resume and project files, then shows verified evidence quotes, gaps, a deterministic coverage score, saved reports, and skill-demand trends.
 
 ## Project status
 
-Stages 0–6: repository, API, authentication, protected evidence ingestion, validated job requirement extraction, evidence-grounded matching, and a local frontend flow are complete. Analytics and evaluation are still planned.
+Stages 0–10: repository, API, authentication, protected evidence ingestion, validated job requirement extraction, evidence-grounded matching, frontend flow, saved match reports, skill-demand analytics, synthetic evaluation, Docker Compose services, CI, and portfolio handoff materials are implemented.
 
 ## Planned architecture
 
@@ -13,6 +13,7 @@ Stages 0–6: repository, API, authentication, protected evidence ingestion, val
 - **Database:** PostgreSQL with pgvector
 - **LLM integration:** provider-swappable client selected through environment configuration
 - **Quality:** pytest, deterministic scoring, quote verification, and a labelled evaluation set
+- **Delivery:** Docker Compose for local containers and GitHub Actions for backend/frontend checks
 
 ## Start the local database
 
@@ -73,7 +74,7 @@ The success response has a `requirements` array. Each item includes `text`, `cat
 
 ## Match a job against uploaded evidence (Stage 5)
 
-`POST /analysis/match` requires a bearer token and accepts a job description between 50 and 20,000 characters. It extracts requirements, embeds each requirement locally, and searches only chunks owned by the signed-in user. The top three chunks per requirement may be sent to the configured LLM provider for judging. The backend verifies each returned quote as an exact substring of the cited retrieved chunk; an unsupported or unverifiable claim becomes `no_evidence`. The score is calculated in application code: supported must-have requirements count twice as much as supported preferred requirements. The analysis is returned but not persisted in this stage.
+`POST /analysis/match` requires a bearer token and accepts a job description between 50 and 20,000 characters. It extracts requirements, embeds each requirement locally, and searches only chunks owned by the signed-in user. The top three chunks per requirement may be sent to the configured LLM provider for judging. The backend verifies each returned quote as an exact substring of the cited retrieved chunk; an unsupported or unverifiable claim becomes `no_evidence`. The score is calculated in application code: supported must-have requirements count twice as much as supported preferred requirements. Reports are saved under the signed-in account.
 
 Example, using a fresh access token from `POST /auth/login`:
 
@@ -84,7 +85,7 @@ curl -i -X POST http://127.0.0.1:8000/analysis/match \
   -d '{"job_description":"We are hiring a Python engineer. Python experience is required. Docker experience is preferred."}'
 ```
 
-The response includes a 0–100 score, supported and total requirement counts, and each requirement’s status. `supported` results include a source filename and a verified quote; otherwise the status is `no_evidence`. The endpoint is limited to three calls per minute per IP. Because matching sends retrieved resume/project excerpts to the configured LLM provider, use it only when the account owner accepts that transfer.
+The response includes an analysis ID, a 0–100 score, supported and total requirement counts, and each requirement’s status. Reports are saved under the signed-in account. `supported` results include a source filename and a verified quote; otherwise the status is `no_evidence`. The endpoint is limited to three calls per minute per IP. Because matching sends retrieved resume/project excerpts to the configured LLM provider, use it only when the account owner accepts that transfer.
 
 ## Frontend (Stage 6)
 
@@ -112,7 +113,60 @@ npm run dev
 
 Open `http://localhost:3000`. Sign in with your PlacementPilot account, upload a `.txt` or `.md` resume/project file up to 1 MB, then paste a job description and analyze. The report displays the deterministic score, requirement status, exact verified quote, and source filename. Run frontend client tests with `npm test` from `frontend/`.
 
-## Planned stages
+## Saved analyses and skill demand (Stage 7)
+
+Every successful `POST /analysis/match` now stores the job description, deterministic score, and validated requirement findings under the signed-in user's account. `GET /analysis/history` returns up to 20 recent reports by default; pass `?limit=1` through `?limit=100` to choose the page size. `GET /analytics/skills` counts each extracted skill once per saved job analysis and returns the most frequently requested skills, including how many reports marked each as must-have. Both endpoints require a bearer token and are rate limited. They never combine data across accounts.
+
+The frontend refreshes saved reports and skill trends after sign-in and after each analysis. Selecting a saved report displays its stored evidence quotes and score without calling the AI provider again.
+
+Apply the new additive database migration before starting the backend:
+
+```sh
+cd "/Users/DELL/Documents/ChatGPT/PROJECT/backend"
+source .venv/bin/activate
+alembic upgrade head
+```
+
+Expected output ends with the migration to `0002_persist_analysis_reports` completing successfully. Existing analysis rows, if present, are kept with a zero score; new analyses store their full results.
+
+## Evaluate evidence judgments (Stage 8)
+
+`backend/evaluation/evidence_cases.jsonl` contains 16 labeled synthetic cases. It includes supported examples and close-but-insufficient evidence for unsupported examples. The dataset has no real resumes or contact details. `backend/scripts/evaluate_evidence.py` sends these synthetic snippets to the configured LLM, runs the normal quote-verification and downgrade logic, then reports accuracy, supported precision/recall/F1, confusion counts, and exact-quote coverage.
+
+Run it from **Terminal 1 or a separate terminal**, with the backend environment active:
+
+```sh
+cd "/Users/DELL/Documents/ChatGPT/PROJECT/backend"
+source .venv/bin/activate
+python scripts/evaluate_evidence.py
+```
+
+The script needs the same `LLM_PROVIDER`, `LLM_MODEL`, and `LLM_API_KEY` settings as matching. It sends only these synthetic cases to the provider, with up to three attempts if the response is invalid, and may use your provider quota. It does not read your uploaded evidence or save results. Metrics can vary by model/provider, and this small synthetic set is only directional, not a production-quality benchmark. A successful run prints the case count and metrics; configuration or provider failures exit with an error message that does not include the API key. To evaluate another compatible JSONL file, pass its path as the first argument.
+
+## Containers and CI (Stage 9)
+
+The root `docker-compose.yml` runs PostgreSQL with pgvector, the FastAPI backend, and the Next.js frontend. The backend waits for database readiness, applies Alembic migrations, and then starts the API. The frontend is built with `NEXT_PUBLIC_API_URL`, which must be reachable from the user's browser; the local default is `http://localhost:8000`.
+
+For local container use, prepare the ignored `.env` file and a unique JWT signing key:
+
+```sh
+cp .env.example .env
+openssl rand -hex 32
+```
+
+Copy the generated value into `JWT_SECRET_KEY` in `.env`, then start the stack:
+
+```sh
+docker compose up --build
+```
+
+Open `http://localhost:3000`. The backend health endpoint is `http://localhost:8000/health`. Stop the services with `docker compose down`; the named `postgres_data` volume remains. `docker compose down -v` also deletes the local database volume.
+
+The database and example credentials are for local development. For a real deployment, use a managed PostgreSQL service with pgvector, unique secrets from the deployment secret store, HTTPS, backups, and a shared rate-limit store such as Redis when running multiple backend instances. Set `FRONTEND_ORIGIN` to the deployed frontend origin and build the frontend with the public API URL. Do not use the development database password or the placeholder JWT key on a public host. The backend image includes sentence-transformers and PyTorch, so expect a large image and allow time for the first dependency download.
+
+`.github/workflows/ci.yml` runs backend pytest, frontend type checking and tests, and a production frontend build on pushes and pull requests. CI uses only fake/test dependencies and no LLM key.
+
+## Project stages
 
 0. Repository setup and local PostgreSQL + pgvector
 1. FastAPI skeleton and database foundation
@@ -121,10 +175,12 @@ Open `http://localhost:3000`. Sign in with your PlacementPilot account, upload a
 4. Job requirement extraction
 5. Evidence retrieval, judging, quote verification, and deterministic scoring
 6. Frontend analysis flow
-7. Skill-demand analytics
-8. Evaluation
+7. Saved analyses and skill-demand analytics
+8. Labeled synthetic evaluation data and script
 9. CI and deployment
 10. Documentation and interview preparation
+
+See [`docs/PORTFOLIO_HANDOFF.md`](docs/PORTFOLIO_HANDOFF.md) for project summary, resume bullet drafts, interview preparation, and a safe screenshot checklist.
 
 ## Data and privacy
 
