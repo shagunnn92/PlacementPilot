@@ -164,6 +164,17 @@ Open `http://localhost:3000`. The backend health endpoint is `http://localhost:8
 
 The database and example credentials are for local development. For a real deployment, use a managed PostgreSQL service with pgvector, unique secrets from the deployment secret store, HTTPS, backups, and a shared rate-limit store such as Redis when running multiple backend instances. Set `FRONTEND_ORIGIN` to the deployed frontend origin and build the frontend with the public API URL. Do not use the development database password or the placeholder JWT key on a public host. The backend image includes sentence-transformers and PyTorch, so expect a large image and allow time for the first dependency download.
 
+### Free portfolio deployment
+
+The free-tier preview uses Vercel Hobby for the Next.js frontend, Render Free for the FastAPI API, and Supabase Free for PostgreSQL with pgvector. These are hobby/demo tiers, not production hosting: Render sleeps after 15 minutes without traffic and takes about a minute to wake; Supabase Free projects can pause after a week without activity and have a 500 MB database limit. Free Render services have an ephemeral filesystem, so all persistent application data must stay in PostgreSQL. The local embedding model may be slow or exceed free API memory limits; verify evidence upload after deployment.
+
+1. Create a Supabase project, enable the `vector` extension, and copy its **Session pooler** connection string. Add `?sslmode=require` if it is not already present. Keep the database password private.
+2. In Render, create a Blueprint from this repository and select `render.yaml`. Set `DATABASE_URL` to the Supabase connection string in the Render dashboard. After Vercel creates the frontend URL, set `FRONTEND_ORIGIN` to that exact origin (no trailing slash). Add `LLM_PROVIDER`, `LLM_MODEL`, and `LLM_API_KEY` as Render environment variables; never put the API key in this repository.
+3. In Vercel, import this repository and set the project Root Directory to `frontend`. Add `NEXT_PUBLIC_API_URL` with the public Render API URL (for example, `https://placementpilot-api.onrender.com`) before deploying.
+4. Open the Vercel site, register a test account, and verify login, evidence upload, and analysis. The first API request can be delayed while Render wakes, and the first embedding can take longer while the model loads.
+
+The frontend plan and backend/database free limits are controlled by their providers and can change. Supabase free projects pause after inactivity, while Render free databases expire after 30 days; this setup uses Supabase for the persistent database instead of Render Postgres.
+
 `.github/workflows/ci.yml` runs backend pytest, frontend type checking and tests, and a production frontend build on pushes and pull requests. CI uses only fake/test dependencies and no LLM key.
 
 ## Project stages

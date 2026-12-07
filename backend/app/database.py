@@ -14,6 +14,13 @@ DATABASE_URL = os.getenv(
     "postgresql+psycopg://placementpilot:placementpilot_dev_only@localhost:5432/placementpilot",
 )
 
+# Render (and some managed Postgres providers) supply a URL without a driver.
+# Use the psycopg v3 driver already installed by this project in that case.
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+psycopg://", 1)
+elif DATABASE_URL.startswith("postgresql://"):
+    DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg://", 1)
+
 
 class Base(DeclarativeBase):
     """Base class shared by all database models."""
