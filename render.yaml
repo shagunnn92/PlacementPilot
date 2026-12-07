@@ -6,7 +6,7 @@ services:
     name: placementpilot-api
     runtime: docker
     plan: free
-    region: ohio
+    region: singapore
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     dockerCommand: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT"
