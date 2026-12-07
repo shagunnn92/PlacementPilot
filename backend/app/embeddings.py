@@ -1,7 +1,10 @@
-"""Swappable interface and local Sentence Transformers embedding client."""
+"""Swappable interface and local FastEmbed embedding client."""
 
+import math
 import os
+import tempfile
 from functools import lru_cache
+from pathlib import Path
 from threading import Lock
 from typing import Protocol
 
@@ -18,8 +21,8 @@ class EmbeddingClient(Protocol):
         """Return one normalized vector for each input text."""
 
 
-class LocalSentenceTransformer:
-    """Load one small public model locally; weights download on first use."""
+class LocalFastEmbed:
+    """Load a compact ONNX model locally; weights download on first use."""
 
     def __init__(self, model_name: str) -> None:
         self.model_name = model_name
@@ -33,13 +36,12 @@ class LocalSentenceTransformer:
             if self._model is not None:
                 return self._model
             try:
-                from sentence_transformers import SentenceTransformer
+                from fastembed import TextEmbedding
 
-                model = SentenceTransformer(self.model_name)
-                if model.get_sentence_embedding_dimension() != EMBEDDING_DIMENSION:
-                    raise EmbeddingError(
-                        "The configured model must return 384 dimensions to match the database column"
-                    )
+                cache_dir = os.getenv("EMBEDDING_CACHE_DIR") or str(
+                    Path(tempfile.gettempdir()) / "placementpilot-fastembed"
+                )
+                model = TextEmbedding(model_name=self.model_name, cache_dir=cache_dir)
                 self._model = model
                 return model
             except EmbeddingError:
@@ -52,8 +54,20 @@ class LocalSentenceTransformer:
             return []
         try:
             model = self._load_model()
-            values = model.encode(texts, normalize_embeddings=True, convert_to_numpy=True)
-            return [[float(value) for value in row] for row in values]
+            vectors = []
+            for row in model.embed(texts):
+                vector = [float(value) for value in row]
+                if len(vector) != EMBEDDING_DIMENSION:
+                    raise EmbeddingError(
+                        "The configured model must return 384 dimensions to match the database column"
+                    )
+                norm = math.sqrt(sum(value * value for value in vector))
+                if not norm or not math.isfinite(norm):
+                    raise EmbeddingError("The embedding model returned an invalid vector")
+                vectors.append([value / norm for value in vector])
+            if len(vectors) != len(texts):
+                raise EmbeddingError("The embedding model returned an unexpected number of vectors")
+            return vectors
         except EmbeddingError:
             raise
         except Exception as exc:
@@ -63,7 +77,7 @@ class LocalSentenceTransformer:
 @lru_cache(maxsize=1)
 def get_embedding_client() -> EmbeddingClient:
     model_name = os.getenv("EMBEDDING_MODEL", DEFAULT_MODEL)
-    return LocalSentenceTransformer(model_name)
+    return LocalFastEmbed(model_name)
 
 
 def provide_embedding_client() -> EmbeddingClient:

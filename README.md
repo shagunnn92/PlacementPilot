@@ -29,7 +29,7 @@ The auth API accepts JSON credentials at `POST /auth/register` and `POST /auth/l
 
 ## Upload evidence (Stage 3)
 
-The protected `POST /evidence` endpoint accepts `.txt` and `.md` multipart uploads up to 1 MB. It preserves the full text, splits it into 120-word chunks with a 20-word overlap, embeds the chunks with `sentence-transformers/all-MiniLM-L6-v2`, and stores the normalized 384-number vectors in pgvector. This keeps adjacent chunks connected and lets later retrieval compare meaning. The model is public and downloads on the first upload; the first request can take longer. The Python 3.9 environment pins Sentence Transformers 3.4.1 because newer releases require Python 3.10 or later.
+The protected `POST /evidence` endpoint accepts `.txt` and `.md` multipart uploads up to 1 MB. It preserves the full text, splits it into 120-word chunks with a 20-word overlap, embeds the chunks with `sentence-transformers/all-MiniLM-L6-v2` through FastEmbed's ONNX runtime, and stores normalized 384-number vectors in pgvector. This keeps adjacent chunks connected and lets later retrieval compare meaning. The model is public and downloads on the first upload; the first request can take longer. FastEmbed 0.7.4 keeps compatibility with the local Python 3.9 environment while avoiding the multi-gigabyte PyTorch dependency bundle.
 
 Use the bearer token from login:
 
@@ -162,11 +162,11 @@ docker compose up --build
 
 Open `http://localhost:3000`. The backend health endpoint is `http://localhost:8000/health`. Stop the services with `docker compose down`; the named `postgres_data` volume remains. `docker compose down -v` also deletes the local database volume.
 
-The database and example credentials are for local development. For a real deployment, use a managed PostgreSQL service with pgvector, unique secrets from the deployment secret store, HTTPS, backups, and a shared rate-limit store such as Redis when running multiple backend instances. Set `FRONTEND_ORIGIN` to the deployed frontend origin and build the frontend with the public API URL. Do not use the development database password or the placeholder JWT key on a public host. The backend image includes sentence-transformers and PyTorch, so expect a large image and allow time for the first dependency download.
+The database and example credentials are for local development. For a real deployment, use a managed PostgreSQL service with pgvector, unique secrets from the deployment secret store, HTTPS, backups, and a shared rate-limit store such as Redis when running multiple backend instances. Set `FRONTEND_ORIGIN` to the deployed frontend origin and build the frontend with the public API URL. Do not use the development database password or the placeholder JWT key on a public host. The backend image includes FastEmbed and ONNX Runtime; the public embedding model downloads on first use, so allow time for the first upload.
 
 ### Free portfolio deployment
 
-The free-tier preview uses two Vercel Hobby projects from this repository (Next.js frontend and FastAPI backend), Supabase Free for PostgreSQL with pgvector, and Upstash Redis Free for shared rate limiting. These are hobby/demo tiers, not production hosting. Supabase Free projects can pause after a week without activity and have a 500 MB database limit. Vercel Functions are serverless, so the shared Redis limiter is required. The local embedding model can make cold starts slow or exceed available runtime limits; verify evidence upload and matching after deployment.
+The free-tier preview uses two Vercel Hobby projects from this repository (Next.js frontend and FastAPI backend), Supabase Free for PostgreSQL with pgvector, and Upstash Redis Free for shared rate limiting. These are hobby/demo tiers, not production hosting. Supabase Free projects can pause after a week without activity and have a 500 MB database limit. Vercel Functions are serverless, so the shared Redis limiter is required. FastEmbed avoids bundling PyTorch, but the model still downloads on first use and may make a cold request slow; verify evidence upload and matching after deployment.
 
 1. The database is a Supabase project. Enable the `vector` extension and copy the **Session pooler** connection string. Add `?sslmode=require` if it is not already present. Keep its password private.
 2. Create a free Upstash Redis database and copy its `rediss://` connection URL for the shared limiter.
