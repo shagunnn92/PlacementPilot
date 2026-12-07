@@ -1,0 +1,7 @@
+[tool.vercel]
+entrypoint = "app.main:app"
+
+[tool.vercel.scripts]
+# Apply database migrations during the Vercel build, using the project's
+# DATABASE_URL environment variable.
+build = "alembic upgrade head"

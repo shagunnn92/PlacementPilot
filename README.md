@@ -166,14 +166,15 @@ The database and example credentials are for local development. For a real deplo
 
 ### Free portfolio deployment
 
-The free-tier preview uses Vercel Hobby for the Next.js frontend, Render Free for the FastAPI API, and Supabase Free for PostgreSQL with pgvector. These are hobby/demo tiers, not production hosting: Render sleeps after 15 minutes without traffic and takes about a minute to wake; Supabase Free projects can pause after a week without activity and have a 500 MB database limit. Free Render services have an ephemeral filesystem, so all persistent application data must stay in PostgreSQL. The local embedding model may be slow or exceed free API memory limits; verify evidence upload after deployment.
+The free-tier preview uses two Vercel Hobby projects from this repository (Next.js frontend and FastAPI backend), Supabase Free for PostgreSQL with pgvector, and Upstash Redis Free for shared rate limiting. These are hobby/demo tiers, not production hosting. Supabase Free projects can pause after a week without activity and have a 500 MB database limit. Vercel Functions are serverless, so the shared Redis limiter is required. The local embedding model can make cold starts slow or exceed available runtime limits; verify evidence upload and matching after deployment.
 
-1. Create a Supabase project, enable the `vector` extension, and copy its **Session pooler** connection string. Add `?sslmode=require` if it is not already present. Keep the database password private.
-2. In Render, create a Blueprint from this repository and select `render.yaml`. Set `DATABASE_URL` to the Supabase connection string in the Render dashboard. After Vercel creates the frontend URL, set `FRONTEND_ORIGIN` to that exact origin (no trailing slash). Add `LLM_PROVIDER`, `LLM_MODEL`, and `LLM_API_KEY` as Render environment variables; never put the API key in this repository.
-3. In Vercel, import this repository and set the project Root Directory to `frontend`. Add `NEXT_PUBLIC_API_URL` with the public Render API URL (for example, `https://placementpilot-api.onrender.com`) before deploying.
-4. Open the Vercel site, register a test account, and verify login, evidence upload, and analysis. The first API request can be delayed while Render wakes, and the first embedding can take longer while the model loads.
+1. The database is a Supabase project. Enable the `vector` extension and copy the **Session pooler** connection string. Add `?sslmode=require` if it is not already present. Keep its password private.
+2. Create a free Upstash Redis database and copy its `rediss://` connection URL for the shared limiter.
+3. In Vercel, import this GitHub repository twice. For the frontend project, set Root Directory to `frontend` and add `NEXT_PUBLIC_API_URL` with the backend project's Vercel URL. For the backend project, set Root Directory to `backend` and add `DATABASE_URL`, `RATE_LIMIT_STORAGE_URI`, `JWT_SECRET_KEY`, `FRONTEND_ORIGIN`, `LLM_PROVIDER`, `LLM_MODEL`, and `LLM_API_KEY`. Use the Supabase pooler URL, Upstash URL, and a randomly generated JWT key. These values are provider environment variables; never commit them.
+4. Deploy the backend, then set `FRONTEND_ORIGIN` to the exact frontend URL (no trailing slash) and redeploy the backend. Deploy the frontend with `NEXT_PUBLIC_API_URL` set to the backend URL.
+5. Register a test account and verify login, evidence upload, and analysis. The first upload can take longer while the embedding model loads.
 
-The frontend plan and backend/database free limits are controlled by their providers and can change. Supabase free projects pause after inactivity, while Render free databases expire after 30 days; this setup uses Supabase for the persistent database instead of Render Postgres.
+Vercel Hobby, Supabase Free, and Upstash Free have provider-enforced quotas and limits that can change. If the model cannot fit or run reliably within Vercel Hobby limits, the full app will need a larger backend plan; a frontend-only deployment would not provide working login or analysis.
 
 `.github/workflows/ci.yml` runs backend pytest, frontend type checking and tests, and a production frontend build on pushes and pull requests. CI uses only fake/test dependencies and no LLM key.
 
